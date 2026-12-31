@@ -1,0 +1,31 @@
+[workspace]
+resolver = "2"
+members = ["crates/sowl-core", "crates/sowl", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+semver = "1"
+thiserror = "2"
+clap = { version = "4.6", features = ["derive"] }
+fs2 = "0.4"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls-webpki-roots"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+tar = "0.4"
+zip = { version = "2.6", default-features = false, features = ["deflate"] }
+rustix = { version = "1", features = ["process"] }
+netlink-sys = { version = "0.8.7", default-features = false }
+netlink-packet-route = "0.19.0"
+netlink-packet-core = "0.7"
+tempfile = "3"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+panic = "abort"
