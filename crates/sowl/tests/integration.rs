@@ -378,6 +378,87 @@ fn start_invalid_config_leaves_no_supervisor() {
 }
 
 #[test]
+fn update_check_routes_through_local_mixed_inbound_proxy() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let data = tmp.path().join("data");
+    let router = |_path: &str| -> RouteReply {
+        (
+            302,
+            vec![(
+                "Location".to_string(),
+                "https://github.com/SagerNet/sing-box/releases/tag/v1.15.0".to_string(),
+            )],
+            Vec::new(),
+        )
+    };
+    let proxy = HttpMock::start(Arc::new(router));
+    let proxy_port = proxy.addr.port();
+    write_core_config(
+        &data,
+        free_port(),
+        &format!(
+            ",\"inbounds\":[{{\"type\":\"mixed\",\"listen\":\"127.0.0.1\",\"listen_port\":{proxy_port}}}]"
+        ),
+    );
+    let ds = data_str(&data);
+    // Unresolvable host: only the configured local proxy can answer the check.
+    let (code, out, err) = run_sowl(&[
+        "--data-dir",
+        ds,
+        "update",
+        "check",
+        "--latest-url",
+        "http://update-test.invalid/latest",
+    ]);
+    assert_eq!(code, 0, "proxy-backed check failed: err={err} out={out}");
+    let ev: Value =
+        serde_json::from_str(out.lines().last().expect("check result")).expect("check result json");
+    assert_eq!(ev["phase"], "update_available");
+    assert_eq!(ev["latest"], "1.15.0");
+}
+
+#[test]
+fn update_apply_download_routes_through_local_mixed_inbound_proxy() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let data = tmp.path().join("data");
+    write_core_config(&data, free_port(), "");
+    write_executable(&data.join("bin/sing-box"), &fake_core_script("1.14.0"));
+    let pkg = Arc::new(make_tarball(
+        "sing-box-1.15.0-android-arm64/sing-box",
+        fake_core_script("1.15.0").as_bytes(),
+    ));
+    let router = move |_path: &str| -> RouteReply { (200, Vec::new(), (*pkg).clone()) };
+    let proxy = HttpMock::start(Arc::new(router));
+    let proxy_port = proxy.addr.port();
+    // The mock stands in for the core's mixed inbound.
+    write_core_config(
+        &data,
+        free_port(),
+        &format!(
+            ",\"inbounds\":[{{\"type\":\"mixed\",\"listen\":\"127.0.0.1\",\"listen_port\":{proxy_port}}}]"
+        ),
+    );
+    let ds = data_str(&data);
+    let (code, out, err) = run_sowl(&[
+        "--data-dir",
+        ds,
+        "update",
+        "apply",
+        "--version",
+        "1.15.0",
+        "--download-base",
+        "http://update-test.invalid/download",
+        "--arch",
+        "arm64",
+    ]);
+    assert_eq!(code, 0, "proxy-backed apply failed: err={err} out={out}");
+    assert_eq!(
+        run_sowl(&["--data-dir", ds, "update", "version"]).1.trim(),
+        "{\"version\":\"1.15.0\"}"
+    );
+}
+
+#[test]
 fn update_check_apply_rollback_full_cycle_and_stopped_apply() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let data = tmp.path().join("data");

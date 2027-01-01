@@ -1,6 +1,7 @@
 use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
+use std::net::{SocketAddr, TcpStream};
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
@@ -9,6 +10,7 @@ use fs2::FileExt;
 use reqwest::StatusCode;
 use reqwest::blocking::Client;
 use reqwest::redirect::Policy;
+use sowl_core::config::local_proxy_url_from_config_bytes;
 use sowl_core::error::SowlError;
 use sowl_core::protocol::CoreStatus;
 use sowl_core::update::{UpdateEvent, UpdateStage, decide_check, release_asset_url};
@@ -88,6 +90,27 @@ fn acquire_update_lock(layout: &Layout) -> Result<File, SowlError> {
     }
 }
 
+/// Root traffic bypasses the Android TUN interface, so prefer the local
+/// sing-box mixed/http inbound when the core is running.
+fn local_proxy_url(layout: &Layout) -> Option<String> {
+    let bytes = fs::read(layout.config_file()).ok()?;
+    let proxy = local_proxy_url_from_config_bytes(&bytes)?;
+    let addr = proxy.strip_prefix("http://")?.parse::<SocketAddr>().ok()?;
+    TcpStream::connect_timeout(&addr, Duration::from_millis(500)).ok()?;
+    Some(proxy)
+}
+
+fn build_client(timeout: Duration, redirect: Policy, proxy: Option<&str>) -> Option<Client> {
+    let mut builder = Client::builder()
+        .timeout(timeout)
+        .redirect(redirect)
+        .no_proxy();
+    if let Some(proxy) = proxy {
+        builder = builder.proxy(reqwest::Proxy::all(proxy).ok()?);
+    }
+    builder.build().ok()
+}
+
 pub fn check_latest(
     layout: &Layout,
     latest_url: &str,
@@ -96,14 +119,10 @@ pub fn check_latest(
     let _guard = acquire_update_lock(layout)?;
     emit(out, &UpdateEvent::Checking)?;
 
-    let client = match Client::builder()
-        .timeout(Duration::from_secs(30))
-        .redirect(Policy::none())
-        .no_proxy()
-        .build()
-    {
-        Ok(c) => c,
-        Err(_) => return emit_failed(out, UpdateStage::Check, SowlError::check_request_failed()),
+    let proxy = local_proxy_url(layout);
+    let Some(client) = build_client(Duration::from_secs(30), Policy::none(), proxy.as_deref())
+    else {
+        return emit_failed(out, UpdateStage::Check, SowlError::check_request_failed());
     };
 
     let resp = match client.get(latest_url).send() {
@@ -175,7 +194,8 @@ pub fn apply_update(
     let _ = fs::remove_file(&staged);
 
     let url = release_asset_url(opts.download_base, &target, arch);
-    if let Err(e) = download_and_extract(&url, &staged) {
+    let proxy = local_proxy_url(layout);
+    if let Err(e) = download_and_extract(&url, &staged, proxy.as_deref()) {
         let err = if e.code == "download_failed" {
             SowlError::download_failed()
         } else {
@@ -278,13 +298,9 @@ pub fn rollback_update(
     emit(out, &UpdateEvent::RolledBack { version })
 }
 
-fn download_and_extract(url: &str, staged: &Path) -> Result<(), SowlError> {
-    let client = Client::builder()
-        .timeout(Duration::from_secs(60))
-        .redirect(Policy::limited(10))
-        .no_proxy()
-        .build()
-        .map_err(|_| SowlError::download_failed())?;
+fn download_and_extract(url: &str, staged: &Path, proxy: Option<&str>) -> Result<(), SowlError> {
+    let client = build_client(Duration::from_secs(60), Policy::limited(10), proxy)
+        .ok_or_else(SowlError::download_failed)?;
     let resp = client
         .get(url)
         .send()
