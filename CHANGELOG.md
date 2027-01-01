@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - 修复更新检查和下载无法通过本地代理联网的问题
+- 修复软重启后残留旧sowl进程的问题
 
 ## [0.1.0] - 2026-12-31
 

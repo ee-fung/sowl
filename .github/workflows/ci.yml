@@ -32,7 +32,7 @@ jobs:
         run: cargo test --workspace
 
       - name: Check shell entry scripts
-        run: sh -n module/action.sh module/customize.sh module/service.sh module/uninstall.sh
+        run: sh -n module/action.sh module/customize.sh module/emulated-soft-reboot.sh module/service.sh module/uninstall.sh
 
   webui:
     runs-on: ubuntu-latest

@@ -10,9 +10,10 @@ use zip::{CompressionMethod, ZipWriter};
 
 const DEFAULT_TARGET: &str = "aarch64-linux-android";
 const ANDROID_API_LEVEL: &str = "24";
-const STATIC_MODULE_FILES: [&str; 5] = [
+const STATIC_MODULE_FILES: [&str; 6] = [
     "module.prop",
     "customize.sh",
+    "emulated-soft-reboot.sh",
     "service.sh",
     "action.sh",
     "uninstall.sh",

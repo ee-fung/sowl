@@ -1,3 +1,3 @@
 #!/system/bin/sh
 MODDIR=${0%/*}
-exec "$MODDIR/bin/sowl" start
+exec "$MODDIR/bin/sowl" restart
