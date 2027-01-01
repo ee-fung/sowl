@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - 全屏显示子页面
+- 日志页不再显示限制提示
 
 ### Fixed
 

@@ -687,19 +687,6 @@ html[data-theme="dark"][data-amoled="true"] .segment-btn.active {
   font-weight: 650 !important;
 }
 
-.banner {
-  border-radius: 12px;
-  padding: 10px 14px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.banner-warn {
-  background: color-mix(in srgb, var(--log-warn) 14%, transparent);
-  color: var(--log-warn);
-  border: 1px solid color-mix(in srgb, var(--log-warn) 30%, transparent);
-}
-
 .log-card {
   overflow: hidden;
 }

@@ -86,9 +86,6 @@ export function LogsView() {
         </Show>
 
         <Show when={data() && !error()}>
-          <Show when={data()?.truncated}>
-            <div class="banner banner-warn">日志过长，仅显示末尾 64 KiB</div>
-          </Show>
           <Show
             when={lines().length > 0}
             fallback={<div class="card empty-state"><p>空空如也</p></div>}

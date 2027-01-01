@@ -37,12 +37,12 @@ test.describe('日志子视图', () => {
     await page.waitForTimeout(3300);
     expect((await getCalls(page, 'status')).length).toBe(statusCallsBefore);
 
-    // Refresh with truncation banner.
+    // Refresh with truncated log content shows the tail without a size warning.
     await patchMock(page, {
       logsResponses: [{ code: 0, stdout: jsonLine({ content: 'INFO tail line only\n', truncated: true }) }],
     });
     await page.getByRole('button', { name: '刷新', exact: true }).click();
-    await expect(page.getByText('日志过长，仅显示末尾 64 KiB')).toBeVisible();
+    await expect(page.locator('.banner')).toHaveCount(0);
     await expect(page.locator('.log-line')).toHaveCount(1);
 
     // Empty log content.
