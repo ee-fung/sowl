@@ -1,4 +1,4 @@
-import { moduleInfo, spawn, toast as ksuToast } from 'kernelsu';
+import { moduleInfo, spawn } from 'kernelsu';
 import type { CommandResult, RunOptions } from './types';
 
 export interface TestBridgeResult {
@@ -14,13 +14,11 @@ export interface TestBridgeResult {
 export interface SowlTestBridge {
   handle?: (args: string[]) => TestBridgeResult | Promise<TestBridgeResult>;
   handlers?: Record<string, TestBridgeResult | TestBridgeResult[]>;
-  toast?: (message: string) => void;
   moduleDir?: string;
 }
 
 export interface SowlBridge {
   run(args: string[], options?: RunOptions): Promise<CommandResult>;
-  nativeToast(message: string): void;
 }
 
 declare global {
@@ -110,13 +108,6 @@ function createTestBridge(testBridge: SowlTestBridge): SowlBridge {
       if (stdout) emit(stdout);
       return { code, stdout, stderr };
     },
-    nativeToast(message) {
-      try {
-        testBridge.toast?.(message);
-      } catch {
-        // Ignore test toast hook errors.
-      }
-    },
   };
 }
 
@@ -205,13 +196,6 @@ function createKernelSuBridge(): SowlBridge {
           finish(1, JSON.stringify({ error: { code: 'spawn_error', message } }) + '\n');
         }
       });
-    },
-    nativeToast(message) {
-      try {
-        ksuToast(message);
-      } catch {
-        // Toast bridge is unavailable outside KernelSU WebUI.
-      }
     },
   };
 }

@@ -74,9 +74,6 @@ export async function installMockBridge(page: Page, init: MockInit = {}): Promis
       Array.isArray(spec.chunks) ? spec.chunks.join('') : spec.stdout ?? '';
 
     w.__SOWL_TEST_BRIDGE__ = {
-      toast(msg: string) {
-        w.__SOWL_TOASTS__.push(msg);
-      },
       async handle(args: string[]) {
         w.__SOWL_CALLS__.push([...args]);
         const key = args.join(' ');
