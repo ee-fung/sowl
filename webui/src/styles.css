@@ -170,6 +170,10 @@ input:focus-visible {
   padding: 16px 16px calc(92px + env(safe-area-inset-bottom, 0px));
 }
 
+.app-shell.no-nav .app-main {
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+}
+
 .page {
   display: flex;
   flex-direction: column;

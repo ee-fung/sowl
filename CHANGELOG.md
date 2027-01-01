@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - 文字提示检查更新的结果
 
+### Changed
+
+- 全屏显示子页面
+
 ### Fixed
 
 - 修复更新检查和下载无法通过本地代理联网的问题

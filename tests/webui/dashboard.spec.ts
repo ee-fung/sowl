@@ -15,6 +15,7 @@ test.describe('仪表盘子视图', () => {
     await page.getByRole('button', { name: /仪表盘/ }).click();
     const iframe = page.locator('iframe');
     await expect(iframe).toBeVisible();
+    await expect(page.getByRole('navigation', { name: '主导航' })).toHaveCount(0);
     await expect(iframe).toHaveAttribute('title', '面板标题');
     await expect(page.frameLocator('iframe').locator('body')).toContainText('ok');
     await expectNoHorizontalOverflow(page);
@@ -22,6 +23,7 @@ test.describe('仪表盘子视图', () => {
 
     await page.getByRole('button', { name: '返回', exact: true }).click();
     await expect(page.getByRole('heading', { name: '运行中' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
     await expect(page.locator('iframe')).toHaveCount(0);
 
     await page.getByRole('button', { name: /仪表盘/ }).click();
@@ -37,6 +39,7 @@ test.describe('仪表盘子视图', () => {
 
     await page.getByRole('button', { name: /仪表盘/ }).click();
     await expect(page.getByText('加载失败：仪表盘没有响应')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: '主导航' })).toHaveCount(0);
     await expect(page.locator('iframe')).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
 

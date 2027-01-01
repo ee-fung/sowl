@@ -8,10 +8,10 @@ import { LogsView } from './views/LogsView';
 import { SettingsView } from './views/SettingsView';
 
 export function App() {
-  const homeSectionActive = () => route() === 'home' || route() === 'logs' || route() === 'dashboard';
+  const showNav = () => route() === 'home' || route() === 'settings';
 
   return (
-    <div class="app-shell">
+    <div class={`app-shell ${showNav() ? '' : 'no-nav'}`}>
       <main class="app-main">
         <Show when={route() === 'home'}>
           <HomeView />
@@ -33,26 +33,28 @@ export function App() {
         </For>
       </div>
 
-      <nav class="bottom-nav" aria-label="主导航">
-        <button
-          type="button"
-          class={`nav-tab ${homeSectionActive() ? 'active' : ''}`}
-          aria-current={route() === 'home' ? 'page' : undefined}
-          onClick={() => navigate('home')}
-        >
-          <HouseIcon />
-          <span>首页</span>
-        </button>
-        <button
-          type="button"
-          class={`nav-tab ${route() === 'settings' ? 'active' : ''}`}
-          aria-current={route() === 'settings' ? 'page' : undefined}
-          onClick={() => navigate('settings')}
-        >
-          <SettingsIcon />
-          <span>设置</span>
-        </button>
-      </nav>
+      <Show when={showNav()}>
+        <nav class="bottom-nav" aria-label="主导航">
+          <button
+            type="button"
+            class={`nav-tab ${route() === 'home' ? 'active' : ''}`}
+            aria-current={route() === 'home' ? 'page' : undefined}
+            onClick={() => navigate('home')}
+          >
+            <HouseIcon />
+            <span>首页</span>
+          </button>
+          <button
+            type="button"
+            class={`nav-tab ${route() === 'settings' ? 'active' : ''}`}
+            aria-current={route() === 'settings' ? 'page' : undefined}
+            onClick={() => navigate('settings')}
+          >
+            <SettingsIcon />
+            <span>设置</span>
+          </button>
+        </nav>
+      </Show>
     </div>
   );
 }

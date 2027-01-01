@@ -21,6 +21,7 @@ test.describe('日志子视图', () => {
 
     await page.getByRole('button', { name: /查看日志/ }).click();
     await expect(page.getByRole('heading', { name: '日志' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: '主导航' })).toHaveCount(0);
     await expect(page.locator('.logs-content')).toHaveAttribute('aria-busy', 'false');
 
     await expect(page.locator('.log-line.log-info')).toHaveText('2026-12-31 10:00:00 INFO inbound/tun started');
@@ -61,6 +62,7 @@ test.describe('日志子视图', () => {
     // Back to home resumes polling with a single interval timer.
     await page.getByRole('button', { name: '返回', exact: true }).click();
     await expect(page.getByRole('heading', { name: '运行中' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
     const afterBack = (await getCalls(page, 'status')).length;
     await page.waitForTimeout(3400);
     const delta = (await getCalls(page, 'status')).length - afterBack;
