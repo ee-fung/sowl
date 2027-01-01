@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - 全屏显示子页面
 - 日志页不再显示限制提示
+- 仅保留最近两份核心运行日志
 
 ### Fixed
 
@@ -21,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - 修复软重启后残留旧sowl进程的问题
 - 修复设备重启后，核心在网络就绪前启动的问题
 - 修复点击检查更新时重复提示的问题
+- 修复核心启动失败时，日志中未正确记录错误信息的问题
 
 ## [0.1.0] - 2026-12-31
 

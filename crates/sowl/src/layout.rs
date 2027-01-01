@@ -48,6 +48,10 @@ impl Layout {
         self.run_dir().join("startup.log")
     }
 
+    pub fn previous_startup_log(&self) -> PathBuf {
+        self.run_dir().join("startup.log.1")
+    }
+
     pub fn supervisor_log(&self) -> PathBuf {
         self.run_dir().join("supervisor.log")
     }

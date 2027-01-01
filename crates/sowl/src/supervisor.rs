@@ -223,6 +223,7 @@ impl Supervisor {
             &self.layout.data_dir,
             &self.layout.config_file(),
             &self.layout.startup_log(),
+            &self.layout.previous_startup_log(),
         ) {
             Ok(child) => {
                 let pid = child.id();

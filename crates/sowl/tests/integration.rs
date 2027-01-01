@@ -71,6 +71,10 @@ if "version" in args and "run" not in args:
     sys.exit(0)
 
 if "check" in args and "run" not in args:
+    work = arg_val("-D")
+    if work and os.path.exists(os.path.join(work, "run", "remove-core-on-check")):
+        os.remove(os.path.join(work, "bin", "sing-box"))
+        sys.exit(0)
     cfg = arg_val("-c")
     try:
         text = open(cfg, encoding="utf-8").read()
@@ -108,7 +112,7 @@ if "run" in args:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind(("127.0.0.1", port))
         sock.listen(8)
-    print("sing-box started", flush=True)
+    print("sing-box started " + str(count), flush=True)
     stopping = [False]
     def handler(signum, frame):
         stopping[0] = True
@@ -346,6 +350,136 @@ fn supervisor_start_status_restart_stop_lifecycle() {
     std::thread::sleep(Duration::from_millis(200));
     assert!(!is_port_open(port), "port should close after stop");
     assert!(!PathBuf::from(format!("/proc/{second_pid}")).exists() || !is_pid_running(second_pid));
+}
+
+fn core_log_file_count(run_dir: &Path) -> usize {
+    fs::read_dir(run_dir)
+        .expect("read run dir")
+        .flatten()
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("startup.log")
+        })
+        .count()
+}
+
+#[test]
+fn core_runtime_logs_retain_only_two_most_recent_runs() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let data = tmp.path().join("data");
+    let port = free_port();
+    write_core_config(&data, port, "");
+    write_executable(&data.join("bin/sing-box"), &fake_core_script("1.14.0"));
+    let ds = data_str(&data);
+    let addr = format!("127.0.0.1:{port}");
+    let run_dir = data.join("run");
+    let current_log = run_dir.join("startup.log");
+    let previous_log = run_dir.join("startup.log.1");
+
+    let (code, out, err) = run_sowl(&["--data-dir", ds, "start", "--ready-addr", &addr]);
+    assert_eq!(code, 0, "start failed: {err} {out}");
+    assert!(
+        fs::read_to_string(&current_log)
+            .expect("current log")
+            .contains("sing-box started 1")
+    );
+    assert!(!previous_log.exists());
+    assert_eq!(core_log_file_count(&run_dir), 1);
+
+    let (code, out, err) = run_sowl(&["--data-dir", ds, "restart", "--ready-addr", &addr]);
+    assert_eq!(code, 0, "restart failed: {err} {out}");
+    let current = fs::read_to_string(&current_log).expect("current log");
+    let previous = fs::read_to_string(&previous_log).expect("previous log");
+    assert!(current.contains("sing-box started 2"), "{current}");
+    assert!(!current.contains("sing-box started 1"), "{current}");
+    assert!(previous.contains("sing-box started 1"), "{previous}");
+    assert_eq!(core_log_file_count(&run_dir), 2);
+
+    let (code, out, err) = run_sowl(&["--data-dir", ds, "restart", "--ready-addr", &addr]);
+    assert_eq!(code, 0, "restart failed: {err} {out}");
+    let current = fs::read_to_string(&current_log).expect("current log");
+    let previous = fs::read_to_string(&previous_log).expect("previous log");
+    assert!(current.contains("sing-box started 3"), "{current}");
+    assert!(previous.contains("sing-box started 2"), "{previous}");
+    assert!(!previous.contains("sing-box started 1"), "{previous}");
+    assert_eq!(core_log_file_count(&run_dir), 2);
+
+    let (code, _, err) = run_sowl(&["--data-dir", ds, "stop"]);
+    assert_eq!(code, 0, "stop failed: {err}");
+    let current = fs::read_to_string(&current_log).expect("current log");
+    let previous = fs::read_to_string(&previous_log).expect("previous log");
+    assert!(current.contains("sing-box started 3"), "{current}");
+    assert!(previous.contains("sing-box started 2"), "{previous}");
+    assert_eq!(core_log_file_count(&run_dir), 2);
+
+    let (code, out, err) = run_sowl(&["--data-dir", ds, "logs"]);
+    assert_eq!(code, 0, "logs failed: {err}");
+    let report: Value = serde_json::from_str(&out).expect("logs json");
+    assert!(
+        report["content"]
+            .as_str()
+            .expect("logs content")
+            .contains("sing-box started 3")
+    );
+
+    let (code, out, err) = run_sowl(&["--data-dir", ds, "start", "--ready-addr", &addr]);
+    assert_eq!(code, 0, "start failed: {err} {out}");
+    let current = fs::read_to_string(&current_log).expect("current log");
+    let previous = fs::read_to_string(&previous_log).expect("previous log");
+    assert!(current.contains("sing-box started 4"), "{current}");
+    assert!(previous.contains("sing-box started 3"), "{previous}");
+    assert!(!previous.contains("sing-box started 2"), "{previous}");
+    assert_eq!(core_log_file_count(&run_dir), 2);
+
+    let (code, _, err) = run_sowl(&["--data-dir", ds, "stop"]);
+    assert_eq!(code, 0, "cleanup stop failed: {err}");
+}
+
+#[test]
+fn failed_core_spawn_still_rotates_logs() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let data = tmp.path().join("data");
+    let port = free_port();
+    write_core_config(&data, port, "");
+    write_executable(&data.join("bin/sing-box"), &fake_core_script("1.14.0"));
+    let ds = data_str(&data);
+    let addr = format!("127.0.0.1:{port}");
+    let run_dir = data.join("run");
+    let current_log = run_dir.join("startup.log");
+    let previous_log = run_dir.join("startup.log.1");
+
+    let (code, out, err) = run_sowl(&["--data-dir", ds, "start", "--ready-addr", &addr]);
+    assert_eq!(code, 0, "initial start failed: {err} {out}");
+    let (code, out, err) = run_sowl(&["--data-dir", ds, "restart", "--ready-addr", &addr]);
+    assert_eq!(code, 0, "second start failed: {err} {out}");
+
+    fs::write(run_dir.join("remove-core-on-check"), b"").expect("marker");
+    let (code, out, err) = run_sowl(&["--data-dir", ds, "restart", "--ready-addr", &addr]);
+    assert_eq!(code, 1, "spawn failure should fail restart: {err} {out}");
+    let ev: Value = serde_json::from_str(&err).expect("error json");
+    assert_eq!(ev["error"]["code"], "core_missing");
+
+    let current = fs::read_to_string(&current_log).expect("current log");
+    let previous = fs::read_to_string(&previous_log).expect("previous log");
+    assert!(current.contains("ERROR sowl: core_missing"), "{current}");
+    assert!(previous.contains("sing-box started 2"), "{previous}");
+    assert!(!previous.contains("sing-box started 1"), "{previous}");
+    assert_eq!(core_log_file_count(&run_dir), 2);
+
+    let (code, out, err) = run_sowl(&["--data-dir", ds, "logs"]);
+    assert_eq!(code, 0, "logs failed: {err}");
+    let report: Value = serde_json::from_str(&out).expect("logs json");
+    assert!(
+        report["content"]
+            .as_str()
+            .expect("logs content")
+            .contains("ERROR sowl: core_missing")
+    );
+
+    let (code, _, err) = run_sowl(&["--data-dir", ds, "stop"]);
+    assert_eq!(code, 0, "cleanup stop failed: {err}");
 }
 
 fn is_pid_running(pid: i32) -> bool {
@@ -838,6 +972,14 @@ fn failed_spawn_after_check_stays_failed_and_status_timeout_is_not_stopped() {
     assert_eq!(code, 1, "start should fail when binary vanishes: {err}");
     let ev: Value = serde_json::from_str(&err).expect("error json");
     assert_eq!(ev["error"]["code"], "core_missing");
+    let (logs_code, logs_out, logs_err) = run_sowl(&["--data-dir", ds, "logs"]);
+    assert_eq!(logs_code, 0, "logs failed: {logs_err}");
+    let logs: Value = serde_json::from_str(&logs_out).expect("logs json");
+    let logs_text = logs["content"].as_str().expect("logs content");
+    assert!(
+        logs_text.contains("ERROR sowl: core_missing"),
+        "spawn failure must be recorded in logs: {logs_text}"
+    );
 
     thread::sleep(Duration::from_millis(2200));
     let (scode, sout, serr) = run_sowl(&["--data-dir", ds, "status"]);

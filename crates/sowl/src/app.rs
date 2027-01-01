@@ -146,10 +146,19 @@ pub fn run_cli(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 Err(e) => fail_stderr(err, &e),
             }
         }
-        Commands::Logs { tail_bytes } => match read_tail_log(&layout.startup_log(), tail_bytes) {
-            Ok((content, truncated)) => write_json_stdout(out, &LogsReport { content, truncated }),
-            Err(e) => fail_stderr(err, &e),
-        },
+        Commands::Logs { tail_bytes } => {
+            let path = if layout.startup_log().exists() {
+                layout.startup_log()
+            } else {
+                layout.previous_startup_log()
+            };
+            match read_tail_log(&path, tail_bytes) {
+                Ok((content, truncated)) => {
+                    write_json_stdout(out, &LogsReport { content, truncated })
+                }
+                Err(e) => fail_stderr(err, &e),
+            }
+        }
         Commands::Install { template } => match run_install(&layout, template) {
             Ok(created) => write_json_stdout(
                 out,
@@ -324,12 +333,31 @@ fn preflight_start(layout: &Layout) -> Result<(), SowlError> {
     }
     fs::create_dir_all(layout.run_dir())
         .map_err(|_| SowlError::new("run_dir_unavailable", "failed to prepare run directory"))?;
-    run_config_check(
+    let check_log = layout.run_dir().join(".startup-check.log");
+    let _ = fs::remove_file(&check_log);
+    let check = run_config_check(
         &layout.core_bin(),
         &layout.data_dir,
         &layout.config_file(),
-        Some(&layout.startup_log()),
-    )
+        Some(&check_log),
+    );
+    let output = fs::read(&check_log).unwrap_or_default();
+    let _ = fs::remove_file(&check_log);
+    if let Err(e) = check {
+        if let Ok(mut file) = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(layout.startup_log())
+        {
+            if output.is_empty() {
+                let _ = writeln!(file, "ERROR sowl: {}: {}", e.code, e.message);
+            } else {
+                let _ = file.write_all(&output);
+            }
+        }
+        return Err(e);
+    }
+    Ok(())
 }
 
 fn spawn_supervisor_process(layout: &Layout) -> Result<(), SowlError> {
