@@ -10,7 +10,7 @@ import {
 
 const row = (page: Page) => page.getByTestId('check-update-row');
 const checkingToast = (page: Page) => page.locator('.toast').filter({ hasText: '正在检查更新' });
-const updateDot = (page: Page) => page.getByTestId('update-available-dot');
+const versionValue = (page: Page) => page.getByTestId('installed-version');
 
 test.describe('核心更新状态机与流式进度', () => {
   test('happy path: chunked NDJSON check -> cancel & re-check -> apply stages -> updated -> 完成 refreshes version', async ({ page }) => {
@@ -62,7 +62,7 @@ test.describe('核心更新状态机与流式进度', () => {
     await expect(row(page)).toHaveText(/检查更新/);
     await expect(row(page).locator('.row-chevron svg')).toHaveCount(1);
     await expect(page.getByTestId('installed-version')).toHaveText('1.14.0');
-    await expect(updateDot(page)).toHaveCount(0);
+    await expect(row(page)).not.toContainText('有新版本可用');
 
     await row(page).click();
     await expect(checkingToast(page)).toBeVisible();
@@ -78,19 +78,20 @@ test.describe('核心更新状态机与流式进度', () => {
     await expectNoHorizontalOverflow(page);
     await saveScreenshot(page, 'settings-update-available');
 
-    // Cancel closes the dialog, marks the row with a red dot and allows re-check.
+    // Cancel closes the dialog, shows "有新版本可用" in place of the version, and allows re-check.
     await dialog.getByRole('button', { name: '取消', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(row(page)).toBeEnabled();
-    await expect(updateDot(page)).toBeVisible();
-    await expect(page.getByTestId('installed-version')).toHaveText('1.14.0');
+    await expect(versionValue(page)).toHaveText('有新版本可用');
+    await expect(row(page)).not.toContainText('1.14.0');
+    await expect(page.getByTestId('update-available-dot')).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
-    await saveScreenshot(page, 'settings-core-row-update-dot');
+    await saveScreenshot(page, 'settings-core-row-update-status');
 
-    // The red dot survives leaving and re-entering the settings page.
+    // The status text survives leaving and re-entering the settings page.
     await page.getByRole('button', { name: '首页', exact: true }).click();
     await page.getByRole('button', { name: '设置', exact: true }).click();
-    await expect(updateDot(page)).toBeVisible();
+    await expect(versionValue(page)).toHaveText('有新版本可用');
 
     await row(page).click();
     await expect(page.getByRole('dialog', { name: '发现新版本' })).toBeVisible();
@@ -113,7 +114,7 @@ test.describe('核心更新状态机与流式进度', () => {
     await successDialog.getByRole('button', { name: '完成', exact: true }).click();
     await expect(successDialog).toHaveCount(0);
     await expect(page.getByTestId('installed-version')).toHaveText('1.14.12');
-    await expect(updateDot(page)).toHaveCount(0);
+    await expect(row(page)).not.toContainText('有新版本可用');
   });
 
   test('install failure -> details expand -> rollback success; pre-flight update_busy shows toast and re-enables row', async ({ page }) => {
@@ -203,6 +204,8 @@ test.describe('核心更新状态机与流式进度', () => {
     await row(page).click();
     await expect(checkingToast(page)).toHaveCount(0);
     await expect(page.locator('.toast').filter({ hasText: '已是最新版本' })).toBeVisible();
+    await expect(versionValue(page)).toHaveText('已是最新版本');
+    await expect(row(page)).not.toContainText('1.14.12');
     await expect(row(page)).toBeEnabled();
 
     await patchMock(page, {
@@ -229,7 +232,7 @@ test.describe('核心更新状态机与流式进度', () => {
     await expect(dlFail).toHaveCount(0);
   });
 
-  test('red dot clears once a later check reports up_to_date', async ({ page }) => {
+  test('status texts refresh on re-check, persist in session, and reset when WebUI reopens', async ({ page }) => {
     await installMockBridge(page, {
       version: '1.14.0',
       checkResponses: [{ code: 0, stdout: jsonLine({ phase: 'update_available', installed: '1.14.0', latest: '1.14.12' }) }],
@@ -240,8 +243,9 @@ test.describe('核心更新状态机与流式进度', () => {
     const dialog = page.getByRole('dialog', { name: '发现新版本' });
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: '取消', exact: true }).click();
-    await expect(updateDot(page)).toBeVisible();
+    await expect(versionValue(page)).toHaveText('有新版本可用');
 
+    // Re-check replaces the previous status with "已是最新版本" instead of a version number.
     await patchMock(page, {
       version: '1.14.12',
       checkResponses: [
@@ -250,7 +254,38 @@ test.describe('核心更新状态机与流式进度', () => {
     });
     await row(page).click();
     await expect(page.locator('.toast').filter({ hasText: '已是最新版本' })).toBeVisible();
-    await expect(updateDot(page)).toHaveCount(0);
-    await expect(page.getByTestId('installed-version')).toHaveText('1.14.12');
+    await expect(versionValue(page)).toHaveText('已是最新版本');
+    await expect(row(page)).not.toContainText('1.14.12');
+
+    // Session persistence across navigation for "已是最新版本" too.
+    await page.getByRole('button', { name: '首页', exact: true }).click();
+    await page.getByRole('button', { name: '设置', exact: true }).click();
+    await expect(versionValue(page)).toHaveText('已是最新版本');
+
+    // Reopening the WebUI clears the hint and shows the installed version again.
+    // (The test init script also restores its mock version to 1.14.0 on reload.)
+    await page.reload();
+    await page.getByRole('button', { name: '设置', exact: true }).click();
+    await expect(versionValue(page)).toHaveText('1.14.0');
+    await expect(row(page)).not.toContainText('已是最新版本');
+
+    // A new check populates the hint again, and another check can switch back.
+    await patchMock(page, {
+      version: '1.14.12',
+      checkResponses: [
+        { code: 0, stdout: jsonLine({ phase: 'up_to_date', installed: '1.14.12', latest: '1.14.12' }) },
+      ],
+    });
+    await row(page).click();
+    await expect(versionValue(page)).toHaveText('已是最新版本');
+    await patchMock(page, {
+      version: '1.14.12',
+      checkResponses: [
+        { code: 0, stdout: jsonLine({ phase: 'update_available', installed: '1.14.12', latest: '1.15.0' }) },
+      ],
+    });
+    await row(page).click();
+    await page.getByRole('dialog', { name: '发现新版本' }).getByRole('button', { name: '取消', exact: true }).click();
+    await expect(versionValue(page)).toHaveText('有新版本可用');
   });
 });

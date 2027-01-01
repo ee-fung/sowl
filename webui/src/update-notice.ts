@@ -1,6 +1,8 @@
 import { createSignal } from 'solid-js';
 
-// SettingsView is unmounted on every route change, so the newest version a check
-// reported lives here to keep the red-dot hint alive across navigation.
-const [availableUpdate, setAvailableUpdate] = createSignal<string | null>(null);
-export { availableUpdate, setAvailableUpdate };
+export type UpdateStatusHint = 'available' | 'up_to_date';
+
+// SettingsView is unmounted on route changes, so the latest check result lives
+// here for the lifetime of this WebUI session and resets when it is reopened.
+const [updateStatusHint, setUpdateStatusHint] = createSignal<UpdateStatusHint | null>(null);
+export { updateStatusHint, setUpdateStatusHint };

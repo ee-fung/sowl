@@ -613,14 +613,6 @@ html[data-theme="dark"][data-amoled="true"] .segment-btn.active {
   flex-shrink: 0;
 }
 
-.update-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--dot-red);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dot-red) 20%, transparent);
-}
-
 .row-chevron {
   display: inline-flex;
   color: var(--muted);

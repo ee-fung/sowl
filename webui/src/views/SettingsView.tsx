@@ -5,7 +5,7 @@ import { ArrowRightIcon, ChevronRightIcon } from '../icons';
 import { setAmoled, setThemeMode, themeMode, type ThemeMode, amoled } from '../theme';
 import { hideToast, showToast } from '../toast';
 import { initialUpdateState, reduceUpdateState, type UpdateState } from '../update-machine';
-import { availableUpdate, setAvailableUpdate } from '../update-notice';
+import { updateStatusHint, setUpdateStatusHint } from '../update-notice';
 
 const THEME_OPTIONS: Array<{ value: ThemeMode; label: string }> = [
   { value: 'system', label: '跟随系统' },
@@ -38,14 +38,24 @@ export function SettingsView() {
   createEffect(() => {
     const s = uState();
     // Sync the session-wide hint before the dismiss below resets the state.
-    if (s.kind === 'update_available') setAvailableUpdate(s.latest);
-    if (s.kind === 'up_to_date' || s.kind === 'updated') setAvailableUpdate(null);
+    if (s.kind === 'update_available') setUpdateStatusHint('available');
+    if (s.kind === 'up_to_date') setUpdateStatusHint('up_to_date');
+    if (s.kind === 'applying' || s.kind === 'rolling_back' || s.kind === 'updated') {
+      setUpdateStatusHint(null);
+    }
     if (s.kind === 'up_to_date') {
       setInstalledVersion(s.installed ?? s.latest);
       showToast('已是最新版本');
       dispatch({ type: 'dismiss' });
     }
   });
+
+  const statusText = () => {
+    const hint = updateStatusHint();
+    if (hint === 'available') return '有新版本可用';
+    if (hint === 'up_to_date') return '已是最新版本';
+    return null;
+  };
 
   const updateBusy = () => {
     const k = uState().kind;
@@ -198,10 +208,7 @@ export function SettingsView() {
         >
           <span class="setting-label">检查更新</span>
           <span class="setting-trailing">
-            <span class="version-value" data-testid="installed-version">{installedVersion() ?? '未知'}</span>
-            <Show when={availableUpdate() !== null}>
-              <span class="update-dot" role="img" aria-label="有新版本" data-testid="update-available-dot" />
-            </Show>
+            <span class="version-value" data-testid="installed-version">{statusText() ?? installedVersion() ?? '未知'}</span>
             <span class="row-chevron" aria-hidden="true"><ChevronRightIcon size={18} /></span>
           </span>
         </button>

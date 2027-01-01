@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- 文字提示检查更新的结果
+
 ### Fixed
 
 - 修复更新检查和下载无法通过本地代理联网的问题
