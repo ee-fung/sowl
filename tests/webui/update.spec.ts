@@ -288,4 +288,46 @@ test.describe('核心更新状态机与流式进度', () => {
     await page.getByRole('dialog', { name: '发现新版本' }).getByRole('button', { name: '取消', exact: true }).click();
     await expect(versionValue(page)).toHaveText('有新版本可用');
   });
+
+  test('KernelSU-style line events without trailing newlines still produce results', async ({ page }) => {
+    const s = (obj: unknown) => JSON.stringify(obj);
+    await installMockBridge(page, {
+      version: '1.14.10',
+      checkResponses: [
+        {
+          code: 0,
+          chunks: [
+            s({ phase: 'checking' }),
+            s({ phase: 'update_available', installed: '1.14.10', latest: '1.14.13' }),
+          ],
+          chunkDelayMs: 5,
+        },
+      ],
+    });
+    await page.goto('/');
+    await page.getByRole('button', { name: '设置', exact: true }).click();
+    await row(page).click();
+    const dialog = page.getByRole('dialog', { name: '发现新版本' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('1.14.13', { exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(versionValue(page)).toHaveText('有新版本可用');
+
+    await patchMock(page, {
+      version: '1.14.13',
+      checkResponses: [
+        {
+          code: 0,
+          chunks: [
+            s({ phase: 'checking' }),
+            s({ phase: 'up_to_date', installed: '1.14.13', latest: '1.14.13' }),
+          ],
+          chunkDelayMs: 5,
+        },
+      ],
+    });
+    await row(page).click();
+    await expect(page.locator('.toast').filter({ hasText: '已是最新版本' })).toBeVisible();
+    await expect(versionValue(page)).toHaveText('已是最新版本');
+  });
 });

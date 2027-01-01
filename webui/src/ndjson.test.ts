@@ -58,12 +58,36 @@ describe('NdjsonParser', () => {
     expect(out).toEqual([{ phase: 'rolled_back', version: '1.0🚀' }]);
   });
 
-  it('flushes a final line without trailing newline and skips malformed lines', () => {
+  it('emits a final line without trailing newline and skips malformed lines', () => {
     const parser = new NdjsonParser();
     expect(parser.push('not-json\n{"phase":"checking"}\n{"phase":"upda')).toEqual([{ phase: 'checking' }]);
     expect(parser.flush()).toEqual([]);
-    expect(parser.push('{"phase":"rolled_back","version":null}')).toEqual([]);
-    expect(parser.flush()).toEqual([{ phase: 'rolled_back', version: null }]);
+    expect(parser.push('{"phase":"rolled_back","version":null}')).toEqual([
+      { phase: 'rolled_back', version: null },
+    ]);
+    expect(parser.flush()).toEqual([]);
+  });
+
+  it('handles KernelSU line events emitted without trailing newlines', () => {
+    const parser = new NdjsonParser();
+    expect(parser.push('{"phase":"checking"}')).toEqual([{ phase: 'checking' }]);
+    expect(parser.push('{"phase":"update_available","installed":"1.14.10","latest":"1.14.13"}')).toEqual([
+      { phase: 'update_available', installed: '1.14.10', latest: '1.14.13' },
+    ]);
+    expect(parser.flush()).toEqual([]);
+  });
+
+  it('handles complete JSON values split across newline-less chunks and concatenated values', () => {
+    const parser = new NdjsonParser();
+    expect(parser.push('{"phase":"chec')).toEqual([]);
+    expect(parser.push('king"}{"phase":"up_to_date","installed":"1.14.13","latest":"1.14.13"}')).toEqual([
+      { phase: 'checking' },
+      { phase: 'up_to_date', installed: '1.14.13', latest: '1.14.13' },
+    ]);
+    expect(parser.push('{"error":"brace } in string","nested":{"a":1}}')).toEqual([
+      { error: 'brace } in string', nested: { a: 1 } },
+    ]);
+    expect(parser.flush()).toEqual([]);
   });
 
   it('parseUpdateEvent validates and normalizes event shapes', () => {

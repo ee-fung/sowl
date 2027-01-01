@@ -20,15 +20,12 @@ export class NdjsonParser {
     while (idx !== -1) {
       const line = this.buffer.slice(0, idx).trim();
       this.buffer = this.buffer.slice(idx + 1);
-      if (line) {
-        try {
-          events.push(JSON.parse(line));
-        } catch {
-          // Ignore malformed NDJSON lines rather than aborting the whole stream.
-        }
-      }
+      if (line) this.pushParsed(line, events);
       idx = this.buffer.indexOf('\n');
     }
+    // KernelSU's spawn streams one stdout line per event without the trailing
+    // newline, so also consume complete JSON values that lack a separator.
+    this.consumeCompleteValues(events);
     if (flushTail) {
       const tail = this.buffer.trim();
       this.buffer = '';
@@ -42,6 +39,56 @@ export class NdjsonParser {
     }
     return events;
   }
+
+  private pushParsed(raw: string, events: unknown[]): void {
+    try {
+      events.push(JSON.parse(raw));
+    } catch {
+      // Ignore malformed lines rather than aborting the whole stream.
+    }
+  }
+
+  private consumeCompleteValues(events: unknown[]): void {
+    for (;;) {
+      let start = 0;
+      while (start < this.buffer.length && /\s/.test(this.buffer[start])) start += 1;
+      if (start >= this.buffer.length) {
+        this.buffer = '';
+        return;
+      }
+      const end = completeJsonValueEnd(this.buffer, start);
+      if (end === -1) return;
+      const raw = this.buffer.slice(start, end);
+      this.buffer = this.buffer.slice(end);
+      this.pushParsed(raw, events);
+    }
+  }
+}
+
+function completeJsonValueEnd(text: string, start: number): number {
+  const open = text[start];
+  if (open !== '{' && open !== '[') return -1;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{' || ch === '[') {
+      depth += 1;
+    } else if (ch === '}' || ch === ']') {
+      depth -= 1;
+      if (depth === 0) return i + 1;
+    }
+  }
+  return -1;
 }
 
 function asNullableString(value: unknown): string | null {
