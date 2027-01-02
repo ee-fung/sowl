@@ -16,7 +16,6 @@ test.describe('首页过渡态与停止态截图覆盖', () => {
     });
     await page.goto('/');
 
-    // 已停止：无副标题，按钮保持“启动”。
     await expect(page.getByRole('heading', { name: '已停止', exact: true })).toBeVisible();
     await expect(page.locator('.status-subtitle')).toHaveCount(0);
     await expect(page.locator('.status-dot.dot-stopped')).toHaveCount(1);
@@ -39,7 +38,6 @@ test.describe('首页过渡态与停止态截图覆盖', () => {
     await expectNoHorizontalOverflow(page);
     await saveScreenshot(page, 'home-stopped');
 
-    // 正在启动：按钮文案仍为“启动”，仅置灰。
     await startBtn.click();
     await expect(page.getByRole('heading', { name: '正在启动', exact: true })).toBeVisible();
     await expect(page.locator('.status-subtitle')).toHaveCount(0);

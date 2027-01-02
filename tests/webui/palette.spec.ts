@@ -70,7 +70,6 @@ async function auditTheme(page: import('@playwright/test').Page, theme: 'light' 
       const token = (name: string, bgToken?: string) =>
         resolveColor(`var(${name})`, bgToken ? `var(${bgToken})` : undefined);
 
-      // 1. Every var(--token) referenced in stylesheets must be defined on <html>.
       const referenced = new Set<string>();
       for (const sheet of Array.from(document.styleSheets)) {
         let rules: CSSRuleList | undefined;
@@ -88,7 +87,6 @@ async function auditTheme(page: import('@playwright/test').Page, theme: 'light' 
       const rootCs = getComputedStyle(root);
       const referencedUndefined = [...referenced].filter((t) => rootCs.getPropertyValue(t).trim() === '');
 
-      // 2. Contrast checks (soft backgrounds composited over --surface / --bg).
       const surface = token('--surface');
       const bg = token('--bg');
       const accentSoftOverSurface = token('--accent-soft', '--surface');
@@ -117,7 +115,6 @@ async function auditTheme(page: import('@playwright/test').Page, theme: 'light' 
         'on-warning on warning-hover': contrastRatio(token('--on-warning'), token('--warning-hover')),
       };
 
-      // 3. Approved semantic palette anchors and hover behavior (darker for white text).
       const warningProbe = token('--warning');
       const accentDelta = {
         r: accentSoftOverSurface.r - surface.r,
@@ -198,16 +195,13 @@ test.describe('Token 色板契约', () => {
         expect(r.contrast[key], `${cfg.name} ${key}=${r.contrast[key].toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
       }
 
-      // Hover darkens -> white text contrast must be higher on hover than normal.
       expect(r.contrast['on-primary on primary-hover']).toBeGreaterThan(r.contrast['on-primary on primary']);
       expect(r.contrast['on-danger on danger-hover']).toBeGreaterThan(r.contrast['on-danger on danger']);
       expect(r.contrast['on-warning on warning-hover']).toBeGreaterThan(r.contrast['on-warning on warning']);
 
-      // 黄色按钮锚定方案 A 的精确色值，hover 白字仍可读（色相约束下已取最优深度）。
       expect(r.warningHexRgb, `${cfg.name} --warning`).toEqual(cfg.expectedWarning);
       expect(r.contrast['on-warning on warning']).toBeGreaterThanOrEqual(2.2);
 
-      // 派生 soft 色与主色方向一致（余弦相似度验证色相未漂移）。
       expect(r.accentHueCosine).toBeGreaterThan(0.98);
       expect(r.dangerHueCosine).toBeGreaterThan(0.98);
     }

@@ -36,7 +36,6 @@ pub fn run_config_check(
             cmd.stdout(Stdio::from(f1)).stderr(Stdio::from(f2));
         }
         None => {
-            // Silent so streamed commands keep stdout pure NDJSON and stderr empty.
             cmd.stdout(Stdio::null()).stderr(Stdio::null());
         }
     }
@@ -114,8 +113,6 @@ pub fn spawn_core(
     Ok(child)
 }
 
-/// Records a failure in the latest log so it stays visible in `sowl logs` even
-/// when no core process could start to produce output.
 fn append_core_log_error(startup_log: &Path, message: &str) {
     if let Ok(mut file) = OpenOptions::new()
         .create(true)
@@ -126,8 +123,6 @@ fn append_core_log_error(startup_log: &Path, message: &str) {
     }
 }
 
-/// Moves the current log to the previous slot so every start attempt, including
-/// failed ones, leaves a fresh current log and keeps only the two most recent.
 fn rotate_logs(current: &Path, previous: &Path) -> io::Result<()> {
     match fs::rename(current, previous) {
         Ok(()) => Ok(()),

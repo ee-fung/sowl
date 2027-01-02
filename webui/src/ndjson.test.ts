@@ -28,7 +28,6 @@ describe('NdjsonParser', () => {
     const parser = new NdjsonParser();
     const json = '{"phase":"failed","stage":"download","error":{"code":"download_failed","message":"下载核心失败：网络错误"}}\n';
     const bytes = new TextEncoder().encode(json);
-    // Find a 3-byte Chinese character's interior byte boundaries.
     const firstCnByte = bytes.indexOf(0xe4);
     expect(firstCnByte).toBeGreaterThan(0);
 

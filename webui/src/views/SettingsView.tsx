@@ -37,7 +37,6 @@ export function SettingsView() {
 
   createEffect(() => {
     const s = uState();
-    // Sync the session-wide hint before the dismiss below resets the state.
     if (s.kind === 'update_available') setUpdateStatusHint('available');
     if (s.kind === 'up_to_date') setUpdateStatusHint('up_to_date');
     if (s.kind === 'applying' || s.kind === 'rolling_back' || s.kind === 'updated') {

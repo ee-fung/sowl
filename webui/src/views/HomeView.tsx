@@ -41,7 +41,6 @@ export function HomeView() {
       const s = await getStatus();
       setStatus(s);
     } catch {
-      // Keep last known status; null initial state renders 状态未知.
     } finally {
       pollInFlight = false;
     }

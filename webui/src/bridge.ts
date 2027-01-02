@@ -169,6 +169,7 @@ function createKernelSuBridge(): SowlBridge {
         try {
           const child = spawn(resolveSowlPath(), [...args]);
           child.stdout.on('data', (data: unknown) => {
+            if (settled) return;
             const normalized = normalizeSpawnData(data, stdoutDecoder);
             if (typeof normalized === 'string') stdout += normalized;
             else stdout += stdoutDecoder.decode(normalized, { stream: true });
@@ -187,7 +188,6 @@ function createKernelSuBridge(): SowlBridge {
           });
           if (options?.signal) {
             options.signal.addEventListener('abort', () => {
-              // We cannot kill remote child via kernelsu API, but stop forwarding chunks.
               finish(1);
             }, { once: true });
           }

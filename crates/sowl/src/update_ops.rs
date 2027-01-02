@@ -155,15 +155,13 @@ pub struct ApplyOptions<'a> {
     pub arch: Option<&'a str>,
 }
 
-/// Returns `(was_active, had_supervisor)` only when we know for sure and, if a
-/// supervisor existed, have stopped it and verified its lock is released.
-fn ensure_core_stopped_if_present(layout: &Layout) -> Result<(bool, bool), SowlError> {
+fn ensure_core_stopped_if_present(layout: &Layout) -> Result<bool, SowlError> {
     let Some(status) = crate::app::query_status_strict(layout)? else {
-        return Ok((false, false));
+        return Ok(false);
     };
     let was_active = status.is_active();
     crate::app::stop_supervisor_and_wait(layout)?;
-    Ok((was_active, true))
+    Ok(was_active)
 }
 
 pub fn apply_update(
@@ -172,7 +170,6 @@ pub fn apply_update(
     start_core: &dyn Fn(&Layout) -> Result<CoreStatus, SowlError>,
     out: &mut dyn Write,
 ) -> Result<(), UpdateFailure> {
-    // Pre-flight order: version -> core exists -> update lock -> arch -> stream.
     let target = parse_target_version(opts.version)?;
     if !layout.core_bin().is_file() {
         return Err(SowlError::core_missing().into());
@@ -224,11 +221,10 @@ pub fn apply_update(
         },
     )?;
 
-    let (was_active, had_supervisor) = match ensure_core_stopped_if_present(layout) {
-        Ok(pair) => pair,
+    let was_active = match ensure_core_stopped_if_present(layout) {
+        Ok(was_active) => was_active,
         Err(err) => return emit_failed(out, UpdateStage::Install, err),
     };
-    let _ = had_supervisor;
 
     let backup_tmp = layout.bin_dir().join(".sing-box.bak.tmp");
     if copy_atomic(&layout.core_bin(), &backup_tmp, &layout.backup_bin(), 0o755).is_err() {
@@ -271,8 +267,8 @@ pub fn rollback_update(
 
     emit(out, &UpdateEvent::RollingBack)?;
 
-    let (was_active, _) = match ensure_core_stopped_if_present(layout) {
-        Ok(pair) => pair,
+    let was_active = match ensure_core_stopped_if_present(layout) {
+        Ok(was_active) => was_active,
         Err(err) => return emit_failed(out, UpdateStage::Rollback, err),
     };
 
@@ -353,11 +349,6 @@ fn extract_sing_box(archive_bytes: &[u8], staged: &Path) -> Result<(), SowlError
                     return Err(SowlError::package_invalid());
                 }
                 candidate = Some(data);
-            } else {
-                // Consume remaining entry bytes so tar header checksums and stream framing
-                // are validated all the way through.
-                io::copy(&mut (&mut entry).take(MAX_ARCHIVE_BYTES), &mut io::sink())
-                    .map_err(|_| SowlError::package_invalid())?;
             }
         }
     }

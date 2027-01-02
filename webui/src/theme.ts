@@ -10,7 +10,6 @@ function readInitialMode(): ThemeMode {
     const raw = localStorage.getItem(THEME_KEY);
     if (raw === 'light' || raw === 'dark' || raw === 'system') return raw;
   } catch {
-    // Storage unavailable.
   }
   return 'system';
 }
@@ -66,7 +65,6 @@ export function setThemeMode(mode: ThemeMode): void {
   try {
     localStorage.setItem(THEME_KEY, mode);
   } catch {
-    // Ignore storage failures.
   }
   setThemeModeSignal(mode);
   applyDomTheme();
@@ -76,7 +74,6 @@ export function setAmoled(enabled: boolean): void {
   try {
     localStorage.setItem(AMOLED_KEY, String(enabled));
   } catch {
-    // Ignore storage failures.
   }
   setAmoledSignal(enabled);
   applyDomTheme();

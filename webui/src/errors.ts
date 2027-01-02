@@ -17,7 +17,6 @@ function extractEnvelope(text: string): ErrorDetail | null {
       }
     }
   } catch {
-    // Not a JSON object.
   }
   return null;
 }

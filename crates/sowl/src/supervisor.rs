@@ -2,7 +2,7 @@ use std::io;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::process::Child;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use sowl_core::backoff::BackoffPolicy;
@@ -51,7 +51,6 @@ impl Supervisor {
             eprintln!("sowl supervise: cannot create run directory: {e}");
             return 1;
         }
-        // Single nonblocking lock attempt: an existing supervisor holds the lock.
         let lock = match try_acquire_exclusive_lock(&layout.supervisor_lock_file()) {
             Ok(Some(file)) => file,
             Ok(None) => return 0,
@@ -97,14 +96,15 @@ impl Supervisor {
         };
 
         let (tx, rx) = mpsc::channel::<ClientMsg>();
-        let exit_code = sup.event_loop(&listener, rx, tx);
+        let mut handler_threads = Vec::new();
+        let exit_code = sup.event_loop(&listener, rx, tx, &mut handler_threads);
 
-        // Unlink socket and release the singleton lock before lingering briefly
-        // for handler threads to finish writing replies to already-connected streams.
         drop(listener);
         let _ = std::fs::remove_file(&sock_path);
         drop(lock);
-        thread::sleep(Duration::from_millis(100));
+        for handler in handler_threads {
+            let _ = handler.join();
+        }
         exit_code
     }
 
@@ -113,6 +113,7 @@ impl Supervisor {
         listener: &UnixListener,
         rx: Receiver<ClientMsg>,
         tx: mpsc::Sender<ClientMsg>,
+        handler_threads: &mut Vec<JoinHandle<()>>,
     ) -> i32 {
         while !self.should_exit {
             match rx.recv_timeout(LOOP_TICK) {
@@ -120,7 +121,7 @@ impl Supervisor {
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
             }
-            self.accept_pending(listener, &tx);
+            self.accept_pending(listener, &tx, handler_threads);
             self.tick_child();
             self.tick_interface_watch();
         }
@@ -128,12 +129,17 @@ impl Supervisor {
         0
     }
 
-    fn accept_pending(&self, listener: &UnixListener, tx: &mpsc::Sender<ClientMsg>) {
+    fn accept_pending(
+        &self,
+        listener: &UnixListener,
+        tx: &mpsc::Sender<ClientMsg>,
+        handler_threads: &mut Vec<JoinHandle<()>>,
+    ) {
         loop {
             match listener.accept() {
                 Ok((stream, _)) => {
                     let tx = tx.clone();
-                    thread::spawn(move || handle_stream(stream, tx));
+                    handler_threads.push(thread::spawn(move || handle_stream(stream, tx)));
                 }
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
                 Err(_) => break,
@@ -236,7 +242,6 @@ impl Supervisor {
                 }
             }
             Err(err) => {
-                // Spawn failure is terminal for this attempt: no scheduled retry may revive Failed.
                 self.child = None;
                 self.spawned_at = None;
                 self.child_start_deadline = None;
@@ -366,16 +371,18 @@ impl Supervisor {
         if !matches!(self.status, CoreStatus::Running { .. }) {
             return;
         }
-        // Compare the debounced stable interface against the interface the current
-        // child was started with, so a change confirmed during Starting still applies.
-        if let Some(stable) = self.debouncer.current()
-            && self.spawn_iface.as_deref() != Some(stable)
-        {
+        if self.spawned_interface_is_stale() {
             self.stop_child_now();
             self.failures = 0;
             self.next_retry_at = None;
             self.spawn_now();
         }
+    }
+
+    fn spawned_interface_is_stale(&self) -> bool {
+        self.debouncer
+            .current()
+            .is_some_and(|stable| self.spawn_iface.as_deref() != Some(stable))
     }
 }
 
@@ -486,7 +493,7 @@ mod tests {
             reply: tx,
             deadline: Instant::now() + Duration::from_secs(10),
         });
-        sup.spawn_now(); // bin/sing-box does not exist -> core_missing
+        sup.spawn_now();
         assert!(matches!(sup.status, CoreStatus::Failed { .. }));
         assert!(sup.child_start_deadline.is_none());
         assert!(sup.next_retry_at.is_none());

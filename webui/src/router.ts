@@ -40,7 +40,6 @@ export function navigate(next: Route): void {
   try {
     history.pushState({ sowlRoute: next }, '');
   } catch {
-    // History API may be restricted in some WebViews.
   }
   setRouteSignal(next);
 }

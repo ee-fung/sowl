@@ -1,5 +1,3 @@
-//! Pure domain logic for the Sowl KernelSU module.
-
 pub mod backoff;
 pub mod config;
 pub mod error;

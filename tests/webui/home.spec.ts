@@ -55,7 +55,6 @@ test.describe('首页服务状态与控制', () => {
     await failDialog.getByRole('button', { name: '关闭' }).click();
     await expect(failDialog).toHaveCount(0);
 
-    // Graceful handling when startup log is missing on start failure.
     await patchMock(page, {
       logsResponses: [
         { code: 1, stderr: jsonLine({ error: { code: 'log_missing', message: 'startup log does not exist' } }) },
@@ -66,7 +65,6 @@ test.describe('首页服务状态与控制', () => {
     await expect(page.getByText('暂无启动日志：日志文件不存在')).toBeVisible();
     await page.getByRole('dialog').getByRole('button', { name: '关闭' }).click();
 
-    // Recover with successful start, then restart failure dialog title, then restart success.
     await patchMock(page, { startResponses: null });
     await page.getByRole('button', { name: '启动', exact: true }).click();
     await expect(page.locator('.toast').filter({ hasText: '已启动' })).toBeVisible();

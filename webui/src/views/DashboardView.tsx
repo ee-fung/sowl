@@ -15,7 +15,6 @@ export async function probeDashboard(signal: AbortSignal): Promise<{ ok: boolean
       const rawTitle = doc.querySelector('title')?.textContent?.trim();
       if (rawTitle) title = rawTitle;
     } catch {
-      // Keep fallback title if body cannot be read.
     }
     return { ok: true, title };
   } catch (err) {

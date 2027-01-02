@@ -33,7 +33,6 @@ export class NdjsonParser {
         try {
           events.push(JSON.parse(tail));
         } catch {
-          // Ignore trailing partial line.
         }
       }
     }
@@ -44,7 +43,6 @@ export class NdjsonParser {
     try {
       events.push(JSON.parse(raw));
     } catch {
-      // Ignore malformed lines rather than aborting the whole stream.
     }
   }
 

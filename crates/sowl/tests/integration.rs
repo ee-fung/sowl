@@ -535,7 +535,6 @@ fn update_check_routes_through_local_mixed_inbound_proxy() {
         ),
     );
     let ds = data_str(&data);
-    // Unresolvable host: only the configured local proxy can answer the check.
     let (code, out, err) = run_sowl(&[
         "--data-dir",
         ds,
@@ -564,7 +563,6 @@ fn update_apply_download_routes_through_local_mixed_inbound_proxy() {
     let router = move |_path: &str| -> RouteReply { (200, Vec::new(), (*pkg).clone()) };
     let proxy = HttpMock::start(Arc::new(router));
     let proxy_port = proxy.addr.port();
-    // The mock stands in for the core's mixed inbound.
     write_core_config(
         &data,
         free_port(),
@@ -725,7 +723,6 @@ fn update_check_apply_rollback_full_cycle_and_stopped_apply() {
     );
     run_sowl(&["--data-dir", ds, "stop"]);
 
-    // Stopped apply keeps core stopped
     let (code, out, err) = run_sowl(&[
         "--data-dir",
         ds,
@@ -759,7 +756,6 @@ fn supervisor_auto_recovers_after_early_crashes() {
     let ds = data_str(&data);
     let addr = format!("127.0.0.1:{port}");
 
-    // First start attempt child crashes before readiness; supervisor keeps retrying with backoff.
     let _ = run_sowl(&[
         "--data-dir",
         ds,
@@ -855,7 +851,7 @@ exit 1
 }
 
 #[test]
-fn apply_and_rollback_do_not_swap_when_supervisor_refuses_stop() {
+fn apply_does_not_swap_when_supervisor_refuses_stop() {
     use std::os::unix::net::UnixListener;
 
     let tmp = tempfile::tempdir().expect("tempdir");
@@ -950,8 +946,6 @@ fn apply_and_rollback_do_not_swap_when_supervisor_refuses_stop() {
         "{\"version\":\"1.14.0\"}"
     );
 
-    // Now core is running via a working supervisor and rollback's stop is tested by
-    // checking backup remains untouched in bin/.
     assert!(data.join("bin/sing-box.bak").is_file());
 }
 
@@ -991,7 +985,6 @@ fn failed_spawn_after_check_stays_failed_and_status_timeout_is_not_stopped() {
     let (stop_code, _, _) = run_sowl(&["--data-dir", ds, "stop"]);
     assert_eq!(stop_code, 0);
 
-    // Separate data dir with a control socket that accepts but never replies.
     let data2 = tmp.path().join("data2");
     fs::create_dir_all(data2.join("run")).expect("mkdir run");
     let listener = UnixListener::bind(data2.join("run/control.sock")).expect("bind silent socket");

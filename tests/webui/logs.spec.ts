@@ -32,12 +32,10 @@ test.describe('日志子视图', () => {
     await expectNoHorizontalOverflow(page);
     await saveScreenshot(page, 'logs');
 
-    // Polling is paused while logs sub-view is active.
     const statusCallsBefore = (await getCalls(page, 'status')).length;
     await page.waitForTimeout(3300);
     expect((await getCalls(page, 'status')).length).toBe(statusCallsBefore);
 
-    // Refresh with truncated log content shows the tail without a size warning.
     await patchMock(page, {
       logsResponses: [{ code: 0, stdout: jsonLine({ content: 'INFO tail line only\n', truncated: true }) }],
     });
@@ -45,21 +43,18 @@ test.describe('日志子视图', () => {
     await expect(page.locator('.banner')).toHaveCount(0);
     await expect(page.locator('.log-line')).toHaveCount(1);
 
-    // Empty log content.
     await patchMock(page, {
       logsResponses: [{ code: 0, stdout: jsonLine({ content: '', truncated: false }) }],
     });
     await page.getByRole('button', { name: '刷新', exact: true }).click();
     await expect(page.getByText('空空如也')).toBeVisible();
 
-    // Missing log friendly note.
     await patchMock(page, {
       logsResponses: [{ code: 1, stderr: jsonLine({ error: { code: 'log_missing', message: 'startup log does not exist' } }) }],
     });
     await page.getByRole('button', { name: '刷新', exact: true }).click();
     await expect(page.getByText('日志文件不存在：还没启动过，或启动日志已被删除')).toBeVisible();
 
-    // Back to home resumes polling with a single interval timer.
     await page.getByRole('button', { name: '返回', exact: true }).click();
     await expect(page.getByRole('heading', { name: '运行中' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();

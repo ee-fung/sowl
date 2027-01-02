@@ -17,11 +17,10 @@ test.describe('核心更新状态机与流式进度', () => {
     const checkLine1 = jsonLine({ phase: 'checking' });
     const checkLine2 = jsonLine({ phase: 'update_available', installed: '1.14.0', latest: '1.14.12' });
     const combined = checkLine1 + checkLine2;
-    // Arbitrary mid-token cuts to prove incremental parsing.
-    const cuts = [4, 19, 22, 45, 67, combined.length];
+    const midTokenCuts = [4, 19, 22, 45, 67, combined.length];
     const chunks: string[] = [];
     let prev = 0;
-    for (const cut of cuts) {
+    for (const cut of midTokenCuts) {
       chunks.push(combined.slice(prev, cut));
       prev = cut;
     }
@@ -41,7 +40,6 @@ test.describe('核心更新状态机与流式进度', () => {
           const a = jsonLine({ phase: 'downloading', target: '1.14.12' });
           const b = jsonLine({ phase: 'installing', target: '1.14.12' });
           const c = jsonLine({ phase: 'updated', version: '1.14.12' });
-          // Each NDJSON line is also split mid-line across chunk boundaries.
           return {
             code: 0,
             chunks: [a.slice(0, 17), a.slice(17), b.slice(0, 12), b.slice(12), c.slice(0, 30), c.slice(30)],
@@ -55,7 +53,6 @@ test.describe('核心更新状态机与流式进度', () => {
     await page.goto('/');
     await page.getByRole('button', { name: '设置', exact: true }).click();
 
-    // The core card is a single clickable row; the standalone button is gone.
     await expect(page.getByRole('heading', { name: '核心', exact: true })).toBeVisible();
     await expect(page.getByText('已安装版本')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '检查更新', exact: true })).toHaveCount(0);
@@ -78,7 +75,6 @@ test.describe('核心更新状态机与流式进度', () => {
     await expectNoHorizontalOverflow(page);
     await saveScreenshot(page, 'settings-update-available');
 
-    // Cancel closes the dialog, shows "有新版本可用" in place of the version, and allows re-check.
     await dialog.getByRole('button', { name: '取消', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(row(page)).toBeEnabled();
@@ -88,7 +84,6 @@ test.describe('核心更新状态机与流式进度', () => {
     await expectNoHorizontalOverflow(page);
     await saveScreenshot(page, 'settings-core-row-update-status');
 
-    // The status text survives leaving and re-entering the settings page.
     await page.getByRole('button', { name: '首页', exact: true }).click();
     await page.getByRole('button', { name: '设置', exact: true }).click();
     await expect(versionValue(page)).toHaveText('有新版本可用');
@@ -170,7 +165,6 @@ test.describe('核心更新状态机与流式进度', () => {
     await page.getByRole('dialog').getByRole('button', { name: '关闭', exact: true }).click();
     await expect(page.getByTestId('installed-version')).toHaveText('1.14.0');
 
-    // Pre-flight failure: empty stdout, error JSON on stderr, exit 1 -> toast + row enabled again.
     await patchMock(page, {
       checkResponses: [
         {
@@ -245,7 +239,6 @@ test.describe('核心更新状态机与流式进度', () => {
     await dialog.getByRole('button', { name: '取消', exact: true }).click();
     await expect(versionValue(page)).toHaveText('有新版本可用');
 
-    // Re-check replaces the previous status with "已是最新版本" instead of a version number.
     await patchMock(page, {
       version: '1.14.12',
       checkResponses: [
@@ -257,19 +250,15 @@ test.describe('核心更新状态机与流式进度', () => {
     await expect(versionValue(page)).toHaveText('已是最新版本');
     await expect(row(page)).not.toContainText('1.14.12');
 
-    // Session persistence across navigation for "已是最新版本" too.
     await page.getByRole('button', { name: '首页', exact: true }).click();
     await page.getByRole('button', { name: '设置', exact: true }).click();
     await expect(versionValue(page)).toHaveText('已是最新版本');
 
-    // Reopening the WebUI clears the hint and shows the installed version again.
-    // (The test init script also restores its mock version to 1.14.0 on reload.)
     await page.reload();
     await page.getByRole('button', { name: '设置', exact: true }).click();
     await expect(versionValue(page)).toHaveText('1.14.0');
     await expect(row(page)).not.toContainText('已是最新版本');
 
-    // A new check populates the hint again, and another check can switch back.
     await patchMock(page, {
       version: '1.14.12',
       checkResponses: [

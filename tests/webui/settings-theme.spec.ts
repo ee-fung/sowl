@@ -21,7 +21,6 @@ test.describe('外观主题与 AMOLED', () => {
       .poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor))
       .toBe('rgb(0, 0, 0)');
 
-    // WCAG contrast ratio of primary text and muted text on pure black exceeds 4.5:1.
     const ratios = await page.evaluate(() => {
       const parseRgb = (s: string) => s.match(/\d+/g)!.map(Number).slice(0, 3);
       const lum = (rgb: number[]) =>
@@ -44,20 +43,17 @@ test.describe('外观主题与 AMOLED', () => {
     await expectNoHorizontalOverflow(page);
     await saveScreenshot(page, 'amoled-dark-settings');
 
-    // Persists across reload.
     await page.reload();
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('dark');
     expect(await page.evaluate(() => document.documentElement.dataset.amoled)).toBe('true');
     await expectNoHorizontalOverflow(page);
     await saveScreenshot(page, 'amoled-dark');
 
-    // Home buttons on dark/AMOLED surfaces.
     await page.getByRole('button', { name: '首页', exact: true }).click();
     await expect(page.getByRole('heading', { name: '运行中' })).toBeVisible();
     await expectNoHorizontalOverflow(page);
     await saveScreenshot(page, 'home-amoled-dark');
 
-    // System theme reacts to prefers-color-scheme changes.
     await page.getByRole('button', { name: '设置', exact: true }).click();
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.getByRole('radio', { name: '跟随系统', exact: true }).click();
@@ -65,14 +61,12 @@ test.describe('外观主题与 AMOLED', () => {
     await page.emulateMedia({ colorScheme: 'light' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 
-    // Turn AMOLED off and switch light theme back on.
     await page.getByRole('switch', { name: /AMOLED/ }).click();
     expect(await page.evaluate(() => document.documentElement.dataset.amoled)).toBe('false');
     await page.getByRole('radio', { name: '浅色', exact: true }).click();
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('light');
     await saveScreenshot(page, 'settings-light');
 
-    // 360px narrow phone width has no horizontal overflow on home or settings.
     await page.setViewportSize({ width: 360, height: 740 });
     await expectNoHorizontalOverflow(page);
     await page.getByRole('button', { name: '首页', exact: true }).click();
