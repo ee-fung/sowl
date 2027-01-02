@@ -85,7 +85,7 @@ export function DashboardView() {
       </Show>
 
       <Show when={state() === 'ready'}>
-        <div class="card dashboard-frame-card">
+        <div class="dashboard-frame-card">
           <iframe
             src={DASHBOARD_URL}
             title={frameTitle()}

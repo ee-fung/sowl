@@ -145,8 +145,31 @@ input:focus-visible {
   padding: 16px 16px calc(92px + env(safe-area-inset-bottom, 0px));
 }
 
+.app-shell.no-nav {
+  height: 100dvh;
+  overflow: hidden;
+}
+
 .app-shell.no-nav .app-main {
-  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  max-width: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.app-shell.no-nav .subpage {
+  flex: 1;
+  min-height: 0;
+  gap: 0;
+}
+
+.app-shell.no-nav .sub-header {
+  flex-shrink: 0;
+  min-height: calc(44px + env(safe-area-inset-top, 0px));
+  margin: 0 max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px));
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 .page {
@@ -668,9 +691,61 @@ html[data-theme="dark"][data-amoled="true"] .segment-btn.active {
   overflow: hidden;
 }
 
+.logs-content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.logs-content > .log-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.logs-content > .empty-state {
+  flex: 1;
+  justify-content: center;
+  margin: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+.logs-content > .loading-bar {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  white-space: nowrap;
+}
+
+.logs-content > .loading-bar:only-child {
+  position: static;
+  transform: none;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 .log-viewer {
-  max-height: calc(100dvh - 200px);
-  min-height: 180px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   padding: 12px 14px;
@@ -711,12 +786,19 @@ html[data-theme="dark"][data-amoled="true"] .segment-btn.active {
 
 .dashboard-page {
   flex: 1;
+  min-height: 0;
+}
+
+.dashboard-page > .empty-state {
+  flex: 1;
+  justify-content: center;
+  margin: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
 }
 
 .dashboard-frame-card {
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
-  height: calc(100dvh - 184px);
-  min-height: 420px;
   background: var(--frame-bg);
 }
 
