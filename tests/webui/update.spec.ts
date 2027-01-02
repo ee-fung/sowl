@@ -320,3 +320,42 @@ test.describe('核心更新状态机与流式进度', () => {
     await expect(versionValue(page)).toHaveText('已是最新版本');
   });
 });
+
+test.describe('触摸设备检查更新悬停状态', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test('tap does not leave a sticky hover background', async ({ page }) => {
+    await installMockBridge(page, {
+      version: '1.14.12',
+      checkResponses: [
+        {
+          code: 0,
+          delayMs: 500,
+          stdout: jsonLine({ phase: 'up_to_date', installed: '1.14.12', latest: '1.14.12' }),
+        },
+      ],
+    });
+    await page.goto('/');
+    await page.getByRole('button', { name: '设置', exact: true }).tap();
+
+    expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(false);
+    await row(page).tap();
+
+    await expect(page.locator('.toast').filter({ hasText: '已是最新版本' })).toBeVisible();
+    await expect(versionValue(page)).toHaveText('已是最新版本');
+    await expect(row(page)).toBeEnabled();
+
+    // WebView may keep :hover stuck after a touch tap; force that state to verify hover gating.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('DOM.enable');
+    await cdp.send('CSS.enable');
+    const { root } = await cdp.send('DOM.getDocument');
+    const { nodeId } = await cdp.send('DOM.querySelector', {
+      nodeId: root.nodeId,
+      selector: '[data-testid="check-update-row"]',
+    });
+    await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+
+    await expect.poll(() => row(page).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  });
+});

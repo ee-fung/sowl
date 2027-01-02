@@ -573,8 +573,10 @@ html[data-theme="dark"][data-amoled="true"] .segment-btn.active {
   transition: background-color 0.15s ease;
 }
 
-.setting-row-button:hover:not(:disabled) {
-  background: var(--surface-2);
+@media (hover: hover) {
+  .setting-row-button:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
 }
 
 .setting-row-button:active:not(:disabled) {
