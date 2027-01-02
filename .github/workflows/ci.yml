@@ -104,3 +104,59 @@ jobs:
           name: sowl-module-zip
           path: dist/sowl-*.zip
           if-no-files-found: error
+
+  release:
+    needs: [rust, webui, package]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Detect release version
+        id: detect
+        run: |
+          title=$(git log -1 --pretty=%s)
+          pattern='^chore\(release\): ([0-9]+\.[0-9]+\.[0-9]+)$'
+          if [[ $title =~ $pattern ]]; then
+            version="${BASH_REMATCH[1]}"
+            cargo_version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+            if [[ $version != "$cargo_version" ]]; then
+              echo "::error::Release version $version does not match Cargo.toml version $cargo_version"
+              exit 1
+            fi
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download module zip
+        if: steps.detect.outputs.version != ''
+        uses: actions/download-artifact@v6
+        with:
+          name: sowl-module-zip
+          path: dist
+
+      - name: Create GitHub Release
+        if: steps.detect.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.detect.outputs.version }}
+        run: |
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; skipping"
+            exit 0
+          fi
+          python3 - "$VERSION" <<'EOF'
+          import pathlib, re, sys
+
+          version = sys.argv[1]
+          text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          match = re.search(rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+          if not match:
+              sys.exit(f"::error::CHANGELOG section for {version} not found")
+          pathlib.Path("notes.md").write_text(match.group(1).strip("\n") + "\n", encoding="utf-8")
+          EOF
+          gh release create "$tag" "dist/sowl-$VERSION.zip" --target "$GITHUB_SHA" --title "Sowl $tag" --notes-file notes.md
