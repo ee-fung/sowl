@@ -1009,3 +1009,242 @@ fn failed_spawn_after_check_stays_failed_and_status_timeout_is_not_stopped() {
     let ev2: Value = serde_json::from_str(&e2).expect("status error json");
     assert_eq!(ev2["error"]["code"], "control_timeout");
 }
+
+fn write_boot_network_mocks(tools_dir: &Path, state_dir: &Path) {
+    let sd = data_str(state_dir);
+    write_executable(
+        &tools_dir.join("getprop"),
+        &format!("#!/bin/sh\ncat {sd}/boot_completed 2>/dev/null || echo 0\n"),
+    );
+    write_executable(
+        &tools_dir.join("dumpsys"),
+        &format!("#!/bin/sh\ncat {sd}/dumpsys 2>/dev/null\n"),
+    );
+}
+
+fn write_boot_state(state_dir: &Path, boot: &str, dumpsys: &str) {
+    fs::create_dir_all(state_dir).expect("state dir");
+    fs::write(state_dir.join("boot_completed"), boot).expect("boot prop");
+    fs::write(state_dir.join("dumpsys"), dumpsys).expect("dumpsys");
+}
+
+fn agent_line(caps: &str, usable: Option<bool>) -> String {
+    let usable_part = usable.map(|u| format!("isUsable={u} ")).unwrap_or_default();
+    format!(
+        "  NetworkAgentInfo{{ni{{WIFI CONNECTED}} Score: 60}} {usable_part}Capabilities: {caps} LinkUpBandwidth>=12000Kbps\n"
+    )
+}
+
+fn run_boot_worker(data: &Path, tools_dir: &Path) -> std::process::Child {
+    let path_env = format!("{}:/usr/bin:/bin", data_str(tools_dir));
+    Command::new(sowl_bin())
+        .arg("--data-dir")
+        .arg(data_str(data))
+        .arg("boot-start")
+        .arg("--worker")
+        .arg("--interval-ms")
+        .arg("50")
+        .env("PATH", path_env)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn boot worker")
+}
+
+fn run_boot_start_parent(data: &Path, tools_dir: &Path) {
+    let path_env = format!("{}:/usr/bin:/bin", data_str(tools_dir));
+    let out = Command::new(sowl_bin())
+        .arg("--data-dir")
+        .arg(data_str(data))
+        .arg("boot-start")
+        .arg("--interval-ms")
+        .arg("50")
+        .env("PATH", path_env)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .output()
+        .expect("run boot-start parent");
+    assert!(
+        out.status.success(),
+        "boot-start failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+fn wait_for_runs(data: &Path, expected: &str) {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        if let Ok(text) = fs::read_to_string(data.join("run/fake-runs"))
+            && text.trim() == expected
+        {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "core run count did not reach {expected}"
+        );
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn stop_and_assert_no_core(data: &Path) {
+    let (code, _, err) = run_sowl(&["--data-dir", data_str(data), "stop"]);
+    assert_eq!(code, 0, "stop stderr={err}");
+}
+
+#[test]
+fn boot_wait_requires_current_validated_agent_and_starts_once() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let data = tmp.path().join("data");
+    let tools = tmp.path().join("tools");
+    let state = tmp.path().join("state");
+    write_core_config(&data, free_port(), "");
+    write_executable(&data.join("bin/sing-box"), &fake_core_script("1.14.3"));
+    write_boot_network_mocks(&tools, &state);
+
+    write_boot_state(
+        &state,
+        "1",
+        &agent_line("INTERNET&EVER_VALIDATED&TRUSTED", Some(true)),
+    );
+    let mut worker = run_boot_worker(&data, &tools);
+    thread::sleep(Duration::from_millis(300));
+    assert!(
+        !data.join("run/fake-runs").exists(),
+        "EVER_VALIDATED without current VALIDATED must not start core"
+    );
+
+    write_boot_state(
+        &state,
+        "1",
+        &format!(
+            "{}{}",
+            agent_line("INTERNET&VALIDATED&TRUSTED", Some(false)),
+            "  NetworkRequest [ Capabilities: INTERNET&VALIDATED ]\n"
+        ),
+    );
+    thread::sleep(Duration::from_millis(300));
+    assert!(
+        worker.try_wait().expect("try_wait").is_none(),
+        "unusable agent and request-only text must keep waiting"
+    );
+    assert!(!data.join("run/fake-runs").exists());
+
+    write_boot_state(
+        &state,
+        "1",
+        &agent_line("INTERNET&VALIDATED&TRUSTED", Some(true)),
+    );
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let status = loop {
+        if let Some(st) = worker.try_wait().expect("try_wait") {
+            break st;
+        }
+        assert!(Instant::now() < deadline, "worker did not finish");
+        thread::sleep(Duration::from_millis(100));
+    };
+    assert!(status.success(), "worker exit status {status}");
+    assert_eq!(
+        fs::read_to_string(data.join("run/fake-runs"))
+            .expect("runs")
+            .trim(),
+        "1"
+    );
+    stop_and_assert_no_core(&data);
+}
+
+#[test]
+fn boot_wait_remains_pending_indefinitely_then_starts_when_ready() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let data = tmp.path().join("data");
+    let tools = tmp.path().join("tools");
+    let state = tmp.path().join("state");
+    write_core_config(&data, free_port(), "");
+    write_executable(&data.join("bin/sing-box"), &fake_core_script("1.14.3"));
+    write_boot_network_mocks(&tools, &state);
+    write_boot_state(&state, "1", &agent_line("INTERNET&TRUSTED", Some(true)));
+
+    let mut first = run_boot_worker(&data, &tools);
+    thread::sleep(Duration::from_millis(2200));
+    assert!(
+        first.try_wait().expect("try_wait").is_none(),
+        "worker must keep waiting without a ready network"
+    );
+
+    let mut second = run_boot_worker(&data, &tools);
+    assert!(second.wait().expect("second exits").success());
+    assert!(first.try_wait().expect("try_wait").is_none());
+
+    write_boot_state(&state, "1", &agent_line("INTERNET&VALIDATED", Some(true)));
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while first.try_wait().expect("try_wait").is_none() {
+        assert!(Instant::now() < deadline, "worker did not start core later");
+        thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(
+        fs::read_to_string(data.join("run/fake-runs"))
+            .expect("runs")
+            .trim(),
+        "1"
+    );
+    stop_and_assert_no_core(&data);
+}
+
+#[test]
+fn immediate_stop_after_boot_start_cancels_before_worker_initializes() {
+    for _ in 0..8 {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let data = tmp.path().join("data");
+        let tools = tmp.path().join("tools");
+        let state = tmp.path().join("state");
+        write_core_config(&data, free_port(), "");
+        write_executable(&data.join("bin/sing-box"), &fake_core_script("1.14.3"));
+        write_boot_network_mocks(&tools, &state);
+        write_boot_state(&state, "1", &agent_line("INTERNET&VALIDATED", Some(true)));
+
+        run_boot_start_parent(&data, &tools);
+        // Cancel immediately after parent returns, while the worker may still be initializing.
+        assert!(data.join("run/boot-wait.token").exists());
+        stop_and_assert_no_core(&data);
+
+        thread::sleep(Duration::from_millis(250));
+        assert!(
+            !data.join("run/fake-runs").exists(),
+            "cancelled waiter started core after immediate stop"
+        );
+        let (scode, sout, _) = run_sowl(&["--data-dir", data_str(&data), "status"]);
+        assert_eq!(scode, 0);
+        assert!(sout.contains("\"state\":\"stopped\""), "status={sout}");
+    }
+}
+
+#[test]
+fn duplicate_boot_starts_during_initialization_leave_one_active_waiter() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let data = tmp.path().join("data");
+    let tools = tmp.path().join("tools");
+    let state = tmp.path().join("state");
+    write_core_config(&data, free_port(), "");
+    write_executable(&data.join("bin/sing-box"), &fake_core_script("1.14.3"));
+    write_boot_network_mocks(&tools, &state);
+    write_boot_state(&state, "1", &agent_line("INTERNET", Some(true)));
+
+    for _ in 0..4 {
+        run_boot_start_parent(&data, &tools);
+    }
+    thread::sleep(Duration::from_millis(400));
+    assert!(!data.join("run/fake-runs").exists());
+
+    write_boot_state(&state, "1", &agent_line("INTERNET&VALIDATED", Some(true)));
+    wait_for_runs(&data, "1");
+    thread::sleep(Duration::from_millis(400));
+    assert_eq!(
+        fs::read_to_string(data.join("run/fake-runs"))
+            .expect("runs")
+            .trim(),
+        "1"
+    );
+    stop_and_assert_no_core(&data);
+}

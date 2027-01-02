@@ -60,6 +60,15 @@ pub enum Commands {
     },
     #[command(hide = true)]
     Supervise,
+    #[command(hide = true)]
+    BootStart {
+        #[arg(long, default_value_t = 1000)]
+        interval_ms: u64,
+        #[arg(long, hide = true)]
+        token: Option<String>,
+        #[arg(long, hide = true)]
+        worker: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -116,14 +125,18 @@ pub fn run_cli(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             Ok(None) => write_json_stdout(out, &CoreStatus::Stopped),
             Err(e) => fail_stderr(err, &e),
         },
-        Commands::Stop => match stop_supervisor_and_wait(&layout) {
-            Ok(()) => write_json_stdout(out, &CoreStatus::Stopped),
-            Err(e) => fail_stderr(err, &e),
-        },
+        Commands::Stop => {
+            crate::boot::cancel_wait(&layout);
+            match stop_supervisor_and_wait(&layout) {
+                Ok(()) => write_json_stdout(out, &CoreStatus::Stopped),
+                Err(e) => fail_stderr(err, &e),
+            }
+        }
         Commands::Start {
             timeout,
             ready_addr,
         } => {
+            crate::boot::cancel_wait(&layout);
             if let Err(e) = preflight_start(&layout) {
                 return fail_stderr(err, &e);
             }
@@ -137,6 +150,7 @@ pub fn run_cli(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             timeout,
             ready_addr,
         } => {
+            crate::boot::cancel_wait(&layout);
             if let Err(e) = preflight_start(&layout) {
                 return fail_stderr(err, &e);
             }
@@ -205,6 +219,11 @@ pub fn run_cli(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             }
         },
         Commands::Supervise => Supervisor::run(layout),
+        Commands::BootStart {
+            interval_ms,
+            token,
+            worker,
+        } => crate::boot::run_boot_start(&layout, interval_ms, worker, token),
     }
 }
 
